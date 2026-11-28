@@ -1,0 +1,14 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+  "mode": "thermal",
+  "grid": 1024,
+  "n": 1048576,
+  "nnz": 5238784,
+  "contrast": 87,
+  "results": [
+    {"method": "cusparse_jacobi_pcg", "outer_iters": 1, "iters": 3780, "elapsed_ms": 2710.7, "rel_residual": 2.11385e-10, "balance_rel_err": 1.23336e-11, "min_val": 51.2502, "max_val": 127.169, "sum_x": 8.38297e+07},
+    {"method": "cuda_fused_fp64_jacobi", "outer_iters": 1, "iters": 3780, "elapsed_ms": 1590.85, "rel_residual": 2.11226e-10, "balance_rel_err": 1.04852e-11, "min_val": 51.2502, "max_val": 127.169, "sum_x": 8.38297e+07},
+    {"method": "cuda_fp64_rbgs_pcg", "outer_iters": 1, "iters": 1905, "elapsed_ms": 1670.73, "rel_residual": 1.54996e-10, "balance_rel_err": 1.0467e-11, "min_val": 51.2502, "max_val": 127.169, "sum_x": 8.38297e+07},
+    {"method": "cuda_mixed_fp32_rbgs", "outer_iters": 5, "iters": 2510, "elapsed_ms": 1342.8, "rel_residual": 1.21224e-11, "balance_rel_err": 9.31476e-12, "min_val": 51.2502, "max_val": 127.169, "sum_x": 8.38297e+07}
+  ]
+}

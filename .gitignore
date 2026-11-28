@@ -1,0 +1,9 @@
+build/
+__pycache__/
+*.exe
+*.obj
+*.lib
+*.exp
+*.mtx
+*.ncu-rep
+*.nsys-rep

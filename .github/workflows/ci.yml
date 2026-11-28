@@ -1,0 +1,25 @@
+name: ci
+
+on: [push, pull_request]
+
+jobs:
+  cpu-physics-and-artifacts:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build CPU OpenMP reference solver
+        run: |
+          mkdir -p build
+          g++ -O3 -std=c++17 -fopenmp src/cpu_solver.cpp -o build/cpu_solver
+      - name: Run CPU & Matrix Market physics invariant tests
+        run: |
+          ./build/cpu_solver --test
+          ./build/cpu_solver --mode thermal --grid 128 --export-mtx build/test_128.mtx
+          ./build/cpu_solver --mtx build/test_128.mtx
+      - name: Validate committed GPU/NCU artifacts and regenerate SVG
+        run: |
+          python scripts/plot_signoff.py
+          python tests/test_physics.py

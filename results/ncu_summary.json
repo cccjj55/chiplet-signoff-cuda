@@ -1,0 +1,178 @@
+{
+  "ncu_cusparse_1024.csv": [
+    {
+      "kernel": "hed<double>, cublasGemvTensorStridedBatched<double>>",
+      "dram_pct": 0.3,
+      "sm_pct": 0.16,
+      "l1_hit_pct": 0.72,
+      "l2_hit_pct": 97.6,
+      "occupancy_pct": 7.31,
+      "dram_read_mb": 0.012032,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": "gnedVectorScalarMultiplyPolicy, int, double, double>",
+      "dram_pct": 0.04,
+      "sm_pct": 60.33,
+      "l1_hit_pct": 0.0,
+      "l2_hit_pct": 0.36,
+      "occupancy_pct": 73.41,
+      "dram_read_mb": 0.003328,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": " 0>, int, int, double, double, double, double, void>",
+      "dram_pct": 50.34,
+      "sm_pct": 76.63,
+      "l1_hit_pct": 16.98,
+      "l2_hit_pct": 20.87,
+      "occupancy_pct": 64.14,
+      "dram_read_mb": 76.148992,
+      "dram_write_mb": 0.319744
+    },
+    {
+      "kernel": "st double>, cublasGemvTensorStridedBatched<double>>>",
+      "dram_pct": 52.94,
+      "sm_pct": 24.13,
+      "l1_hit_pct": 0.0,
+      "l2_hit_pct": 0.49,
+      "occupancy_pct": 90.16,
+      "dram_read_mb": 16.789248,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": "axpy_kernel_val<double, double>",
+      "dram_pct": 54.72,
+      "sm_pct": 35.03,
+      "l1_hit_pct": 30.28,
+      "l2_hit_pct": 33.5,
+      "occupancy_pct": 82.36,
+      "dram_read_mb": 16.792832,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": "chiplet::scale_vec_fp64",
+      "dram_pct": 54.96,
+      "sm_pct": 16.82,
+      "l1_hit_pct": 0.0,
+      "l2_hit_pct": 0.11,
+      "occupancy_pct": 81.4,
+      "dram_read_mb": 16.779776,
+      "dram_write_mb": 0.0
+    }
+  ],
+  "ncu_fused_1024.csv": [
+    {
+      "kernel": "fused_spmv_dot_fp64",
+      "dram_pct": 56.69,
+      "sm_pct": 43.32,
+      "l1_hit_pct": 64.44,
+      "l2_hit_pct": 31.62,
+      "occupancy_pct": 94.29,
+      "dram_read_mb": 75.501056,
+      "dram_write_mb": 5.857536
+    },
+    {
+      "kernel": "fused_xr_jacobi_dot_fp64",
+      "dram_pct": 59.11,
+      "sm_pct": 61.04,
+      "l1_hit_pct": 16.86,
+      "l2_hit_pct": 25.16,
+      "occupancy_pct": 89.73,
+      "dram_read_mb": 41.952512,
+      "dram_write_mb": 8.196864
+    },
+    {
+      "kernel": "update_p_step_fp64",
+      "dram_pct": 52.13,
+      "sm_pct": 54.28,
+      "l1_hit_pct": 31.68,
+      "l2_hit_pct": 33.44,
+      "occupancy_pct": 87.8,
+      "dram_read_mb": 16.782848,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": "advance_scalars_fp64",
+      "dram_pct": 0.16,
+      "sm_pct": 0.01,
+      "l1_hit_pct": 75.0,
+      "l2_hit_pct": 151.5,
+      "occupancy_pct": 2.08,
+      "dram_read_mb": 0.002816,
+      "dram_write_mb": 0.0
+    }
+  ],
+  "ncu_mixed_1024.csv": [
+    {
+      "kernel": "dot_kernel<float>",
+      "dram_pct": 51.26,
+      "sm_pct": 16.53,
+      "l1_hit_pct": 0.0,
+      "l2_hit_pct": 0.75,
+      "occupancy_pct": 89.34,
+      "dram_read_mb": 8.393984,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": "update_p_step_fp32",
+      "dram_pct": 50.5,
+      "sm_pct": 15.36,
+      "l1_hit_pct": 35.56,
+      "l2_hit_pct": 33.52,
+      "occupancy_pct": 88.87,
+      "dram_read_mb": 8.393216,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": "advance_scalars_fp32",
+      "dram_pct": 0.16,
+      "sm_pct": 0.01,
+      "l1_hit_pct": 75.0,
+      "l2_hit_pct": 151.5,
+      "occupancy_pct": 2.08,
+      "dram_read_mb": 0.002816,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": "fused_spmv_dot_fp32",
+      "dram_pct": 57.12,
+      "sm_pct": 20.26,
+      "l1_hit_pct": 72.53,
+      "l2_hit_pct": 22.23,
+      "occupancy_pct": 94.61,
+      "dram_read_mb": 50.30656,
+      "dram_write_mb": 1.563904
+    },
+    {
+      "kernel": "fused_xr_fp32",
+      "dram_pct": 54.3,
+      "sm_pct": 19.16,
+      "l1_hit_pct": 31.57,
+      "l2_hit_pct": 33.55,
+      "occupancy_pct": 91.5,
+      "dram_read_mb": 16.782592,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": "rbgs_red_init_kernel<float>",
+      "dram_pct": 51.69,
+      "sm_pct": 16.44,
+      "l1_hit_pct": 0.0,
+      "l2_hit_pct": 0.24,
+      "occupancy_pct": 82.28,
+      "dram_read_mb": 8.391936,
+      "dram_write_mb": 0.0
+    },
+    {
+      "kernel": "rbgs_color_sweep_kernel<float>",
+      "dram_pct": 57.62,
+      "sm_pct": 6.79,
+      "l1_hit_pct": 51.92,
+      "l2_hit_pct": 36.8,
+      "occupancy_pct": 94.41,
+      "dram_read_mb": 58.677248,
+      "dram_write_mb": 1.546752
+    }
+  ]
+}
