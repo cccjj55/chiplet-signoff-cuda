@@ -1,49 +1,47 @@
-# 芯粒封装的热斑与压降｜Chiplet thermal & PDN simulation
+# Chiplet thermal and power integrity simulation
 
-**散热和供电团队应该优先检查同一个位置吗？** 我给一张 12 × 12 mm 的合成封装布局分别求解稳态温度和直流压降，再按坐标叠加两个场。右侧计算芯粒靠近互连桥的区域值得先查。两场各有 164 个采样点达到各自的第 99 百分位，其中 **126 个重合**，峰值位置相距 **0.210 mm**。
+OpenMP and CUDA solvers compute steady-state temperature and DC voltage drop on the same synthetic 2.5D package. On a 12 × 12 mm layout, **126 of the 164 highest-temperature samples also fell in the top 1% for voltage drop**. The overlap lies near the bridge on the right compute die.
 
-![模拟封装温度、供电压降及两个场的 P99 区域叠加图](docs/hotspots.png)
+![Temperature, voltage drop and the overlap of their highest percentiles on a synthetic chiplet layout](docs/hotspots.png)
 
-[布局与有限体积装配](src/floorplan.hpp) · [CUDA 求解](src/gpu_solver.cu) · [坐标与统计](results/hotspots_512.json) · [回归测试](tests/test_physics.py) · [CI](https://github.com/cccjj55/chiplet-signoff-cuda/actions/workflows/ci.yml)
+[Layout and assembly](src/floorplan.hpp) · [CUDA solver](src/gpu_solver.cu) · [Sample statistics](results/hotspots_512.json) · [Regression tests](tests/test_physics.py) · [CI](https://github.com/cccjj55/chiplet-signoff-cuda/actions/workflows/ci.yml) · [Build and run](#build-and-run)
 
-| 512² 网格的抽样结果 | P99 | 采样峰值 | 峰值坐标 (x, y) mm |
+## Hotspot analysis
+
+| Field on the 512² grid | 99th percentile | Sampled peak | Peak coordinates (x, y) in mm |
 | --- | ---: | ---: | ---: |
-| [温度](results/field_thermal_512.csv) | 122.87 °C | 127.18 °C | (7.699, 5.543) |
-| [压降](results/field_irdrop_512.csv) | 56.48 mV | 66.42 mV | (7.887, 5.637) |
+| [Temperature](results/field_thermal_512.csv) | 122.87 °C | 127.18 °C | (7.699, 5.543) |
+| [Voltage drop](results/field_irdrop_512.csv) | 56.48 mV | 66.42 mV | (7.887, 5.637) |
 
-我把 OpenMP 参考解与 CUDA 混合精度解逐点核对。在 CSV 的六位有效数字下，两个场各 16,384 个导出值全部一致。程序沿每个方向每隔 4 个单元取样，故表中峰值可能低于全网格最大值。右图橙色和蓝色各有 38 个点仅落在一个场的高值区，只看热图会漏掉部分压降高点。
+The two sampled peaks are 0.210 mm apart. Each field has 38 points above its own threshold that fall below the other field's threshold. A thermal map alone would miss those 38 high-drop locations.
 
-**模型边界**　这里使用预设功耗、负载和材料参数。热场与电场独立求解，共用布局。P99 只用于给检查区域排序。模型没有电热反馈、实测校准或工艺签核能力。
+The exporter samples every fourth cell along both axes, so a full-grid maximum may exceed the sampled peak. All 16,384 values per field matched the OpenMP reference at the six significant digits stored in the mixed-precision CUDA export.
+
+The layout uses prescribed power, current and material properties. The two solves are independent, with no electrothermal feedback. The percentile ranks guide inspection only. The model has no measured calibration or process signoff qualification.
+
+Recompute the overlap from the archived fields without a GPU.
 
 ```bash
-python3 scripts/hotspots.py         # Python standard library, no GPU required
-python3 scripts/plot_hotspots.py    # optional, NumPy + Matplotlib
+python3 scripts/hotspots.py         # Python standard library
+python3 scripts/plot_hotspots.py    # optional, NumPy and Matplotlib
 ```
 
 ## Solver implementation
 
-I assembled two five-point finite-volume systems, implemented fused PCG and mixed-precision
-iterative refinement, and compared both with a cuSPARSE + cuBLAS Jacobi-PCG baseline.
-At 1024², mixed precision cut measured solve time by factors of **2.02×** for heat and
-**2.27×** for voltage drop. At 512² the FP64 variants were faster than mixed precision.
-These comparisons include changes in preconditioner, precision and scheduling.
+Both fields use five-point finite-volume systems. The CUDA implementations include fused PCG and mixed-precision iterative refinement. At 1024², the mixed-precision solver ran **2.02× faster for heat and 2.27× faster for voltage drop** than the cuSPARSE and cuBLAS Jacobi-PCG baseline. The comparison changes preconditioner, precision and scheduling together. At 512² the FP64 implementations were faster than mixed precision.
 
-![Chiplet Signoff Overview](docs/chiplet_signoff.svg)
+![Chiplet solver overview](docs/chiplet_signoff.svg)
 
----
-
-## 1. Synthetic layout & physical invariants (`src/floorplan.hpp`)
+## Layout and conservation checks
 
 The model uses a `12 mm × 12 mm` interposer domain with harmonic face conductance across discontinuous materials. The CPU solver supports Matrix Market `.mtx` I/O.
 
 - **Thermal model (`--mode thermal`)** uses 2 compute dies (`k = 130 W/(m·K)`) + 2 HBM3 blocks (`k = 48`) separated by a `1.6 mm` underfill/TIM trench (`k ≈ 1.5`, **87× contrast**), with localized `1.95–3.20 W/mm²` hotspots and Robin TSV/cold-plate heat extraction (`T_amb = 45 °C`).
-  - Converged physical field (`1024²`): **`51.25 °C` min → `127.17 °C` hotspot peak**; energy balance $|Q_{\text{extracted}} - Q_{\text{injected}}| / Q_{\text{injected}} \approx 10^{-11}$.
+  - On the 1024² grid, temperatures range from **51.25 °C to 127.17 °C**. The relative energy imbalance is $|Q_{\text{extracted}} - Q_{\text{injected}}| / Q_{\text{injected}} \approx 10^{-11}$.
 - **DC IR drop (`--mode ir_drop`)** uses a `0.85 V` VDD grid with `0.08 Ω/sq` logic mesh, `0.45 Ω/sq` bridge trench, `0.12 Ω` C4 bump taps on a regular pitch, and prescribed current sinks.
-  - Converged physical field (`1024²`): **`1.3 mV` min → `69.2 mV` worst-case IR-drop (`8.1%` of VDD)**; Kirchhoff balance $|\sum I_{\text{bump}} - \sum I_{\text{load}}| / \sum I_{\text{load}} \approx 1.8 \times 10^{-11}$.
+  - On the 1024² grid, the drop ranges from **1.3 mV to 69.2 mV** (8.1% of VDD at the peak). The relative current imbalance is $|\sum I_{\text{bump}} - \sum I_{\text{load}}| / \sum I_{\text{load}} \approx 1.8 \times 10^{-11}$.
 
----
-
-## 2. Measured Performance: CPU OpenMP vs NVIDIA `cuSPARSE` vs Custom CUDA
+## Solver benchmarks
 
 The benchmark used an **Intel i7-14650HX (24 logical threads)** and **NVIDIA GeForce RTX 5070 Ti Laptop GPU (`CC 12.0`, 46 SMs)**, CUDA `12.8` (`-arch=sm_120`). GPU timings are medians of 5 runs (`512²`) or 3 runs (`1024²`) after warmup, excluding assembly, output copies and host verification.
 
@@ -51,7 +49,7 @@ The iterative stopping target was `1e-10`. Recomputed relative residuals in the 
 
 ### `1024 × 1024` (`n = 1,048,576`, `nnz = 5,238,784`, working set spills L2 into GDDR)
 
-| Solver | Mode: Thermal (`iters`) | Thermal Time | Mode: IR-Drop (`iters`) | IR-Drop Time | Residual / Conservation | Speedup vs `cuSPARSE` |
+| Solver | Thermal iterations | Thermal time | IR-drop iterations | IR-drop time | Residual / Conservation | Speedup vs `cuSPARSE` |
 | --- | --- | --- | --- | --- | --- | --- |
 | CPU OpenMP Jacobi PCG (24t) | 3,780 | 34,814.3 ms | 2,465 | 15,373.4 ms | `~1e-10` / `< 2e-11` | `0.08×` / `0.12×` |
 | CPU OpenMP Sym-RBGS PCG (24t) | 1,894 | 41,085.3 ms | 1,235 | 27,069.2 ms | `~1e-10` / `< 2e-11` | `0.07×` / `0.07×` |
@@ -72,11 +70,9 @@ The iterative stopping target was `1e-10`. Recomputed relative residuals in the 
 
 The 1024² CPU thermal run also shows the cost of a heavier preconditioner. Symmetric RB-GS cut iterations from 3,780 to 1,894, yet elapsed time rose from 34.8 s to 41.1 s.
 
----
+## GPU performance counters at 1024²
 
-## 3. Nsight Compute (`ncu 2025.1.0`) Hardware Counter Analysis (`1024 × 1024`)
-
-Captured directly via `ncu --csv` on RTX 5070 Ti (`CC 12.0`), summarized by [scripts/parse_ncu.py](scripts/parse_ncu.py) into [results/ncu_summary.json](results/ncu_summary.json):
+Nsight Compute 2025.1.0 captured counters with `ncu --csv` on the RTX 5070 Ti Laptop GPU (CC 12.0). [The parser](scripts/parse_ncu.py) writes the [counter summary](results/ncu_summary.json).
 
 | Kernel | Solver | DRAM % | SM % | L1 Hit % | L2 Hit % | Achieved Occ % | DRAM Read / call |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -89,11 +85,9 @@ Captured directly via `ncu --csv` on RTX 5070 Ti (`CC 12.0`), summarized by [scr
 
 **Mixed-precision refinement** uses FP32 inner PCG on normalized defects (`r32 = r64 / ||r64||_2`). The outer loop recomputes `r64 = b - A_64 * x_64` in FP64. The field check below separately compares exported CPU and GPU samples at CSV precision.
 
----
+## Build and run
 
-## 4. Build, Test & Reproduce
-
-### Linux / GitHub Actions CI (CPU OpenMP + Physics Tests + `.mtx` I/O)
+### CPU solver and physics tests on Linux
 
 ```bash
 mkdir -p build
@@ -121,7 +115,7 @@ both coordinate grids and all corresponding exported values. Absolute limits are
 `0.00101 °C` and `0.000101 mV` to allow for printed precision.
 P99 uses nearest rank with ties included.
 
-### Windows CUDA 12.8 + `cuSPARSE` + `ncu` Profiling
+### CUDA 12.8, cuSPARSE and Nsight Compute on Windows
 
 ```powershell
 # Compile & run all benchmarks + Nsight Compute profiling
@@ -130,6 +124,6 @@ P99 uses nearest rank with ties included.
 
 ## Related
 
-- [fem-diffusion-cuda](https://github.com/cccjj55/fem-diffusion-cuda) — 2D P1 FEM 8-color CSR & Jacobi PCG foundation
-- [cuda-omp-roofline](https://github.com/cccjj55/cuda-omp-roofline) — `axpy` / `reduce` / `softmax` / `matmul` / `cuBLAS` roofline & `ncu` stall profiling
-- [sim-claims-ledger](https://github.com/cccjj55/sim-claims-ledger) — hardware-pinned `MEASURED` / `UPSTREAM` benchmark ledger
+- [fem-diffusion-cuda](https://github.com/cccjj55/fem-diffusion-cuda) for 2D P1 FEM 8-color CSR & Jacobi PCG foundation
+- [cuda-omp-roofline](https://github.com/cccjj55/cuda-omp-roofline) for `axpy` / `reduce` / `softmax` / `matmul` / `cuBLAS` roofline & `ncu` stall profiling
+- [sim-claims-ledger](https://github.com/cccjj55/sim-claims-ledger) for hardware-pinned `MEASURED` / `UPSTREAM` benchmark ledger
