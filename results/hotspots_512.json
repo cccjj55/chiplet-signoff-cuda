@@ -1,0 +1,28 @@
+{
+  "grid": 512,
+  "sample_stride": 4,
+  "sample_count": 16384,
+  "temperature_C": {
+    "min": 51.2442,
+    "p99": 122.868,
+    "max": 127.182,
+    "peak_xy_mm": [
+      7.69921875,
+      5.54296875
+    ],
+    "samples_at_or_above_p99": 164
+  },
+  "drop_mV": {
+    "min": 1.41427,
+    "p99": 56.4754,
+    "max": 66.4227,
+    "peak_xy_mm": [
+      7.88671875,
+      5.63671875
+    ],
+    "samples_at_or_above_p99": 164
+  },
+  "shared_samples": 126,
+  "peak_distance_mm": 0.2096313728906053,
+  "jaccard": 0.6237623762376238
+}

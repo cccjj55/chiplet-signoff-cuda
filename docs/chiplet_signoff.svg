@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="460" viewBox="0 0 1120 460">
 <rect width="100%" height="100%" rx="12" fill="#0d1117"/>
-<text x="28" y="34" fill="#f0f6fc" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700">2.5D Chiplet Thermal &amp; IR-Drop Signoff Solver (1024x1024 = 1.05M Nodes, RTX 5070 Ti CC 12.0)</text>
-<text x="28" y="54" fill="#8b949e" font-family="Segoe UI, Arial, sans-serif" font-size="12">All solvers converge to identical physics (balance err &lt; 2e-11, max temp 127.2 C, max IR-drop 69.2 mV)</text>
+<text x="28" y="34" fill="#f0f6fc" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700">2.5D Chiplet Thermal &amp; IR-Drop Solver (RTX 5070 Ti Laptop, CC 12.0)</text>
+<text x="28" y="54" fill="#8b949e" font-family="Segoe UI, Arial, sans-serif" font-size="12">512x512 sampled field at left. GPU measurements at 1024x1024 (balance error &lt; 2e-11, max temp 127.2 C, max IR-drop 69.2 mV)</text>
 <rect x="28" y="74" width="326" height="356" rx="8" fill="#161b22" stroke="#30363d"/>
 <text x="42" y="96" fill="#f0f6fc" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">Floorplan Thermal Field (87x TIM jump)</text>
 <rect x="56.0" y="373.6" width="8.8" height="8.8" fill="#12244a"/>

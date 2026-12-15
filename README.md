@@ -1,27 +1,53 @@
-# chiplet-signoff-cuda
+# 芯粒封装的热斑与压降｜Chiplet thermal & PDN simulation
 
-[![ci](https://github.com/cccjj55/chiplet-signoff-cuda/actions/workflows/ci.yml/badge.svg)](https://github.com/cccjj55/chiplet-signoff-cuda/actions/workflows/ci.yml)
+**散热和供电团队应该优先检查同一个位置吗？** 我给一张 12 × 12 mm 的合成封装布局分别求解稳态温度和直流压降，再按坐标叠加两个场。右侧计算芯粒靠近互连桥的区域值得先查。两场各有 164 个采样点达到各自的第 99 百分位，其中 **126 个重合**，峰值位置相距 **0.210 mm**。
 
-> **Why I built this**: Moving from multiphysics PEM fuel-cell/electrolyzer COMSOL modeling into EDA and GPU solver work, I wanted a real semiconductor workload instead of a uniform toy grid. A 2.5D chiplet package mixes high-power logic hotspots (`3.2 W/mm²`), HBM3 stacks, `87×` silicon-to-TIM thermal resistance trenches, and sparse C4 bump taps — and every solver claim here is forced to beat **NVIDIA `cuSPARSE` + `cuBLAS`** on the exact same CSR matrix, pass **Kirchhoff/energy conservation (`< 2e-11`)**, and show its **`ncu` hardware counters** on RTX 5070 Ti (`CC 12.0`).
+![模拟封装温度、供电压降及两个场的 P99 区域叠加图](docs/hotspots.png)
+
+[布局与有限体积装配](src/floorplan.hpp) · [CUDA 求解](src/gpu_solver.cu) · [坐标与统计](results/hotspots_512.json) · [回归测试](tests/test_physics.py) · [CI](https://github.com/cccjj55/chiplet-signoff-cuda/actions/workflows/ci.yml)
+
+| 512² 网格的抽样结果 | P99 | 采样峰值 | 峰值坐标 (x, y) mm |
+| --- | ---: | ---: | ---: |
+| [温度](results/field_thermal_512.csv) | 122.87 °C | 127.18 °C | (7.699, 5.543) |
+| [压降](results/field_irdrop_512.csv) | 56.48 mV | 66.42 mV | (7.887, 5.637) |
+
+我把 OpenMP 参考解与 CUDA 混合精度解逐点核对。在 CSV 的六位有效数字下，两个场各 16,384 个导出值全部一致。程序沿每个方向每隔 4 个单元取样，故表中峰值可能低于全网格最大值。右图橙色和蓝色各有 38 个点仅落在一个场的高值区，只看热图会漏掉部分压降高点。
+
+**模型边界**　这里使用预设功耗、负载和材料参数。热场与电场独立求解，共用布局。P99 只用于给检查区域排序。模型没有电热反馈、实测校准或工艺签核能力。
+
+```bash
+python3 scripts/hotspots.py         # Python standard library, no GPU required
+python3 scripts/plot_hotspots.py    # optional, NumPy + Matplotlib
+```
+
+## Solver implementation
+
+I assembled two five-point finite-volume systems, implemented fused PCG and mixed-precision
+iterative refinement, and compared both with a cuSPARSE + cuBLAS Jacobi-PCG baseline.
+At 1024², mixed precision cut measured solve time by factors of **2.02×** for heat and
+**2.27×** for voltage drop. At 512² the FP64 variants were faster than mixed precision.
+These comparisons include changes in preconditioner, precision and scheduling.
 
 ![Chiplet Signoff Overview](docs/chiplet_signoff.svg)
 
 ---
 
-## 1. Real Physical Model & Invariants (`src/floorplan.hpp`)
+## 1. Synthetic layout & physical invariants (`src/floorplan.hpp`)
 
-Two signoff PDE systems over a `12 mm × 12 mm` 2.5D interposer domain (`512×512 = 262k` nodes and `1024×1024 = 1.05M` nodes, harmonic face conductance across discontinuous materials, standard Matrix Market `.mtx` I/O supported):
+The model uses a `12 mm × 12 mm` interposer domain with harmonic face conductance across discontinuous materials. The CPU solver supports Matrix Market `.mtx` I/O.
 
-- **Thermal Signoff (`--mode thermal`)**: 2 Compute Dies (`k = 130 W/(m·K)`) + 2 HBM3 stacks (`k = 48`) separated by a `1.6 mm` underfill/TIM trench (`k = 1.5`, **87× contrast**), with localized `2.15–3.20 W/mm²` tensor hotspots and Robin TSV/cold-plate heat extraction (`T_amb = 45 °C`).
+- **Thermal model (`--mode thermal`)** uses 2 compute dies (`k = 130 W/(m·K)`) + 2 HBM3 blocks (`k = 48`) separated by a `1.6 mm` underfill/TIM trench (`k ≈ 1.5`, **87× contrast**), with localized `1.95–3.20 W/mm²` hotspots and Robin TSV/cold-plate heat extraction (`T_amb = 45 °C`).
   - Converged physical field (`1024²`): **`51.25 °C` min → `127.17 °C` hotspot peak**; energy balance $|Q_{\text{extracted}} - Q_{\text{injected}}| / Q_{\text{injected}} \approx 10^{-11}$.
-- **PDN IR-Drop Signoff (`--mode ir_drop`)**: `0.85 V` VDD grid with `0.08 Ω/sq` logic mesh, `0.45 Ω/sq` bridge trench, `0.12 Ω` C4 bump taps on a regular pitch, and dynamic current sinks.
+- **DC IR drop (`--mode ir_drop`)** uses a `0.85 V` VDD grid with `0.08 Ω/sq` logic mesh, `0.45 Ω/sq` bridge trench, `0.12 Ω` C4 bump taps on a regular pitch, and prescribed current sinks.
   - Converged physical field (`1024²`): **`1.3 mV` min → `69.2 mV` worst-case IR-drop (`8.1%` of VDD)**; Kirchhoff balance $|\sum I_{\text{bump}} - \sum I_{\text{load}}| / \sum I_{\text{load}} \approx 1.8 \times 10^{-11}$.
 
 ---
 
 ## 2. Measured Performance: CPU OpenMP vs NVIDIA `cuSPARSE` vs Custom CUDA
 
-Hardware: **Intel i7-14650HX (24 logical threads)** + **NVIDIA GeForce RTX 5070 Ti Laptop GPU (`CC 12.0`, 46 SMs)**, CUDA `12.8` (`-arch=sm_120`). Median of 5 runs (`512²`) / 3 runs (`1024²`) after warmup, `tol = 1e-10`.
+The benchmark used an **Intel i7-14650HX (24 logical threads)** and **NVIDIA GeForce RTX 5070 Ti Laptop GPU (`CC 12.0`, 46 SMs)**, CUDA `12.8` (`-arch=sm_120`). GPU timings are medians of 5 runs (`512²`) or 3 runs (`1024²`) after warmup, excluding assembly, output copies and host verification.
+
+The iterative stopping target was `1e-10`. Recomputed relative residuals in the [thermal](results/gpu_thermal_1024.json) and [IR-drop](results/gpu_irdrop_1024.json) records reach `2.114e-10`. The archived GPU regression limits are `5e-10` for residual and `1e-10` for conservation error. Check the JSON before using these timings for a tighter accuracy requirement.
 
 ### `1024 × 1024` (`n = 1,048,576`, `nnz = 5,238,784`, working set spills L2 into GDDR)
 
@@ -30,21 +56,21 @@ Hardware: **Intel i7-14650HX (24 logical threads)** + **NVIDIA GeForce RTX 5070 
 | CPU OpenMP Jacobi PCG (24t) | 3,780 | 34,814.3 ms | 2,465 | 15,373.4 ms | `~1e-10` / `< 2e-11` | `0.08×` / `0.12×` |
 | CPU OpenMP Sym-RBGS PCG (24t) | 1,894 | 41,085.3 ms | 1,235 | 27,069.2 ms | `~1e-10` / `< 2e-11` | `0.07×` / `0.07×` |
 | **NVIDIA `cuSPARSE` + `cuBLAS` Jacobi PCG** | 3,780 | 2,710.7 ms | 2,465 | 1,915.7 ms | `~1e-10` / `< 2e-11` | `1.00×` (vendor baseline) |
-| Custom `cuda_fp64_rbgs_pcg` (zero-sync) | 1,905 | 1,670.7 ms | 1,245 | 1,097.3 ms | `~1e-10` / `< 2e-11` | `1.62×` / `1.75×` |
-| Custom `cuda_fused_fp64_jacobi` (zero-sync) | 3,780 | 1,590.9 ms | 2,480 | 1,075.4 ms | `~1e-10` / `< 2e-11` | `1.70×` / `1.78×` |
-| **Custom `cuda_mixed_fp32_rbgs` (FP32 inner + FP64 IR)** | **5 outer / 2,510** | **1,342.8 ms** | **5 outer / 1,600** | **845.7 ms** | **`1.2e-11` / `3.6e-12`** | **`2.02×` / `2.27×`** |
+| Custom `cuda_fp64_rbgs_pcg` | 1,905 | 1,670.7 ms | 1,245 | 1,097.3 ms | `~1e-10` / `< 2e-11` | `1.62×` / `1.75×` |
+| Custom `cuda_fused_fp64_jacobi` | 3,780 | 1,590.9 ms | 2,480 | 1,075.4 ms | `~1e-10` / `< 2e-11` | `1.70×` / `1.78×` |
+| **Custom `cuda_mixed_fp32_rbgs` (FP32 inner + FP64 IR)** | **5 outer / 2,510** | **1,342.8 ms** | **5 outer / 1,600** | **845.7 ms** | **`≤ 1.22e-11` / `< 2e-11`** | **`2.02×` / `2.27×`** |
 
-### `512 × 512` (`n = 262,144`, `nnz = 1,308,672` — Crossover Result!)
+### `512 × 512` (`n = 262,144`, `nnz = 1,308,672`)
 
-| Solver | Thermal Time (`iters`) | IR-Drop Time (`iters`) | Why the ranking flips at `512²` |
+| Solver | Thermal Time (`iters`) | IR-Drop Time (`iters`) | Implementation notes |
 | --- | --- | --- | --- |
-| CPU OpenMP Sym-RBGS (24t) | 376.1 ms (`928`) | 239.3 ms (`634`) | Fits partially in L3 cache |
-| `cusparse_jacobi_pcg` | 489.1 ms (`1,840`) | 330.5 ms (`1,265`) | **`3` host-sync `cublasDdot` calls/iter** make GPU no faster than CPU |
-| **`cuda_fused_fp64_jacobi`** | 223.2 ms (`1,840`) | **123.9 ms (`1,280`)** | Only **4 kernels/iter**, zero per-step host sync (**`2.67×` vs `cuSPARSE`**) |
-| `cuda_fp64_rbgs_pcg` | **220.4 ms (`930`)** | 154.8 ms (`645`) | Halved iterations offset by 8 launches/iter |
-| `cuda_mixed_fp32_rbgs` | 301.4 ms (`5 / 1,290`) | 215.9 ms (`5 / 830`) | **Honest negative result at small scale**: 8 launches/iter × 1,290 restarted steps hits WDDM launch latency before FP32 DRAM savings pay off |
+| CPU OpenMP Sym-RBGS (24t) | 376.1 ms (`928`) | 239.3 ms (`634`) | CPU reference |
+| `cusparse_jacobi_pcg` | 489.1 ms (`1,840`) | 330.5 ms (`1,265`) | Host-synchronized dot products |
+| **`cuda_fused_fp64_jacobi`** | 223.2 ms (`1,840`) | **123.9 ms (`1,280`)** | 4 kernels/iteration with periodic checks. **`2.67×` vs `cuSPARSE`** for IR drop |
+| `cuda_fp64_rbgs_pcg` | **220.4 ms (`930`)** | 154.8 ms (`645`) | Fewest GPU iterations on both problems |
+| `cuda_mixed_fp32_rbgs` | 301.4 ms (`5 / 1,290`) | 215.9 ms (`5 / 830`) | Slower than both FP64 variants at this grid size |
 
-*(Also observable on CPU at `1024²`: despite halving iterations from `3,780` to `1,894`, `cpu_omp_rbgs_pcg` runs slower than `cpu_omp_jacobi_pcg` (`41.1 s` vs `34.8 s`) because stride-2 indirect CSR checkerboard indexing defeats CPU hardware prefetching.)*
+The 1024² CPU thermal run also shows the cost of a heavier preconditioner. Symmetric RB-GS cut iterations from 3,780 to 1,894, yet elapsed time rose from 34.8 s to 41.1 s.
 
 ---
 
@@ -59,9 +85,9 @@ Captured directly via `ncu --csv` on RTX 5070 Ti (`CC 12.0`), summarized by [scr
 | `fused_spmv_dot_fp64` | `cuda_fused_fp64` | 56.7% | 43.3% | **64.4%** | 31.6% | **94.3%** | `75.5 MB` (eliminates separate `p·Ap` read) |
 | `fused_xr_jacobi_dot_fp64` | `cuda_fused_fp64` | **59.1%** | 61.0% | 16.9% | 25.2% | 89.7% | `42.0 MB` (fuses `x, r, z, r·z, r·r` in 1 pass) |
 | `fused_spmv_dot_fp32` | `cuda_mixed_fp32_rbgs` | 57.1% | 20.3% | **72.5%** | 22.2% | **94.6%** | **`50.3 MB` (-33.4% vs FP64 SpMV)** |
-| `rbgs_color_sweep_kernel<float>` | `cuda_mixed_fp32_rbgs` | 57.6% | 6.8% | 51.9% | **36.8%** | **94.4%** | `58.7 MB` (0% warp divergence, 2-color coalesced) |
+| `rbgs_color_sweep_kernel<float>` | `cuda_mixed_fp32_rbgs` | 57.6% | 6.8% | 51.9% | **36.8%** | **94.4%** | `58.7 MB` |
 
-**Why Mixed-Precision Iterative Refinement works numerically**: inner PCG runs in `float` on normalized unit-norm defect vectors (`r32 = r64 / ||r64||_2`), preventing FP32 underflow across arbitrary PDN conductances; outer defect `r64 = b - A_64 * x_64` runs every ~`300–500` inner steps in FP64 so `max|x_gpu - x_cpu|` stays within signoff tolerance (`< 1e-8`).
+**Mixed-precision refinement** uses FP32 inner PCG on normalized defects (`r32 = r64 / ||r64||_2`). The outer loop recomputes `r64 = b - A_64 * x_64` in FP64. The field check below separately compares exported CPU and GPU samples at CSV precision.
 
 ---
 
@@ -78,6 +104,22 @@ g++ -O3 -std=c++17 -fopenmp src/cpu_solver.cpp -o build/cpu_solver
 python scripts/plot_signoff.py
 python tests/test_physics.py
 ```
+
+### Cross-check exported samples against a fresh CPU solve
+
+```bash
+mkdir -p build/cpu
+for mode in thermal irdrop; do
+  ./build/cpu_solver --mode "$mode" --grid 512 --threads 8 \
+    --export-field "build/cpu/field_${mode}_512.csv"
+done
+python3 scripts/hotspots.py --compare build/cpu
+```
+
+The reference files are sampled from the final mixed-precision solve. The comparison checks
+both coordinate grids and all corresponding exported values. Absolute limits are
+`0.00101 °C` and `0.000101 mV` to allow for printed precision.
+P99 uses nearest rank with ties included.
 
 ### Windows CUDA 12.8 + `cuSPARSE` + `ncu` Profiling
 

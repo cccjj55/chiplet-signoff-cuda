@@ -74,9 +74,9 @@ def main() -> None:
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">',
         '<rect width="100%" height="100%" rx="12" fill="#0d1117"/>',
         '<text x="28" y="34" fill="#f0f6fc" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700">'
-        '2.5D Chiplet Thermal &amp; IR-Drop Signoff Solver (1024x1024 = 1.05M Nodes, RTX 5070 Ti CC 12.0)</text>',
+        '2.5D Chiplet Thermal &amp; IR-Drop Solver (RTX 5070 Ti Laptop, CC 12.0)</text>',
         '<text x="28" y="54" fill="#8b949e" font-family="Segoe UI, Arial, sans-serif" font-size="12">'
-        'All solvers converge to identical physics (balance err &lt; 2e-11, max temp 127.2 C, max IR-drop 69.2 mV)</text>',
+        '512x512 sampled field at left. GPU measurements at 1024x1024 (balance error &lt; 2e-11, max temp 127.2 C, max IR-drop 69.2 mV)</text>',
     ]
 
     # Panel 1: Chiplet Thermal Map (x=28..348, y=74..414)
